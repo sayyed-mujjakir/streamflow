@@ -1,0 +1,98 @@
+replicaCount: 2
+
+image:
+  repository: <YOUR_ECR_REPO>/streamflow-consumer
+  pullPolicy: IfNotPresent
+  tag: ""  # overridden by CI with the commit SHA
+
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  annotations:
+    # IRSA: attach IAM role for Kinesis + S3 access without static credentials
+    eks.amazonaws.com/role-arn: ""  # set in environment values
+
+env:
+  AWS_REGION: us-east-1
+  POLL_INTERVAL_SEC: "1.0"
+  METRICS_PORT: "9090"
+
+# Populated from Kubernetes secrets (created by Terraform or external-secrets)
+envFromSecret:
+  - secretName: streamflow-db-credentials
+    keys:
+      - DB_HOST
+      - DB_PORT
+      - DB_NAME
+      - DB_USER
+      - DB_PASSWORD
+  - secretName: streamflow-kinesis
+    keys:
+      - KINESIS_STREAM_NAME
+      - S3_RAW_BUCKET
+  - secretName: streamflow-redis
+    keys:
+      - REDIS_HOST
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+livenessProbe:
+  httpGet:
+    path: /metrics
+    port: 9090
+  initialDelaySeconds: 30
+  periodSeconds: 15
+
+readinessProbe:
+  httpGet:
+    path: /metrics
+    port: 9090
+  initialDelaySeconds: 10
+  periodSeconds: 10
+
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/port: "9090"
+  prometheus.io/path: "/metrics"
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 2000
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+nodeSelector: {}
+tolerations: []
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          labelSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values:
+                  - streamflow-worker
+          topologyKey: kubernetes.io/hostname

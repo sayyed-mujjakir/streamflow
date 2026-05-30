@@ -1,0 +1,45 @@
+groups:
+  - name: streamflow.rules
+    rules:
+      # ── Throughput ─────────────────────────────────────────────────────────
+      - alert: LowEventThroughput
+        expr: rate(streamflow_events_processed_total{status="success"}[5m]) < 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "StreamFlow event throughput is low"
+          description: "Fewer than 1 event/s processed in the last 5 minutes (current: {{ $value | humanize }})"
+
+      # ── Errors ─────────────────────────────────────────────────────────────
+      - alert: HighErrorRate
+        expr: |
+          rate(streamflow_events_processed_total{status="error"}[5m])
+          /
+          rate(streamflow_events_processed_total[5m]) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "StreamFlow error rate exceeds 5%"
+          description: "Error rate is {{ $value | humanizePercentage }} over the last 5 minutes"
+
+      # ── Processing latency ─────────────────────────────────────────────────
+      - alert: SlowEventProcessing
+        expr: histogram_quantile(0.99, rate(streamflow_event_processing_seconds_bucket[5m])) > 1.0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p99 event processing latency > 1s"
+          description: "p99 latency is {{ $value | humanizeDuration }}"
+
+      # ── Pod health ─────────────────────────────────────────────────────────
+      - alert: WorkerPodCrashLooping
+        expr: rate(kube_pod_container_status_restarts_total{namespace="streamflow"}[15m]) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "StreamFlow worker pod is crash-looping"
+          description: "Pod {{ $labels.pod }} has restarted {{ $value | humanize }} times"

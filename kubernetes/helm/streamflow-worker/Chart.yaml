@@ -1,0 +1,6 @@
+apiVersion: v2
+name: streamflow-worker
+description: StreamFlow Kinesis consumer worker — runs as a Deployment with HPA
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
